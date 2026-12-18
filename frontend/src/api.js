@@ -1,14 +1,14 @@
 const API_BASE = '/api'
 
 function getToken() {
-  return localStorage.getItem('voyageai_token') || ''
+  return localStorage.getItem('ai_travel_planner_token') || ''
 }
 
 export function setToken(token) {
   if (token) {
-    localStorage.setItem('voyageai_token', token)
+    localStorage.setItem('ai_travel_planner_token', token)
   } else {
-    localStorage.removeItem('voyageai_token')
+    localStorage.removeItem('ai_travel_planner_token')
   }
 }
 

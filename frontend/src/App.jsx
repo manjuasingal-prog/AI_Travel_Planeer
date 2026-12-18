@@ -152,7 +152,7 @@ export default function App() {
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => {})
-    const token = localStorage.getItem('voyageai_token')
+    const token = localStorage.getItem('ai_travel_planner_token')
     if (!token) {
       setAuthChecking(false)
       return
@@ -372,7 +372,7 @@ export default function App() {
             <div className="brand-badge">
               <Compass size={19} color="#fff" />
             </div>
-            <span>RoamCraft</span>
+            <span>AI Travel Planner</span>
           </div>
 
           <nav className="nav-pills">

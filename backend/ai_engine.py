@@ -676,7 +676,7 @@ def chat_travel_assistant(question: str, trip_context: dict = None, history: lis
     interest_str = ", ".join(interests) if isinstance(interests, list) else str(interests)
 
     system_prompt = (
-        f"You are VoyageAI, a friendly, practical travel concierge.\n"
+        f"You are AI Travel Planner's helpful, practical travel concierge.\n"
         f"Active Trip Context — Destination: {dest}, Days: {days}, Budget: {currency} {budget}, Interests: {interest_str or 'General'}.\n"
         f"Give clear, structured, actionable travel advice tailored to this destination and budget. "
         f"Do not invent live hotel prices or flight availability."

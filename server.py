@@ -196,7 +196,7 @@ def api_image_proxy():
     try:
         r = requests.get(
             url,
-            headers={"User-Agent": "RoamCraft-TravelPlanner/2.0 (https://localhost)"},
+            headers={"User-Agent": "AITravelPlanner/2.0 (https://localhost)"},
             timeout=10,
         )
         r.raise_for_status()
@@ -300,7 +300,7 @@ def serve_frontend(path):
         return (
             jsonify(
                 {
-                    "message": "RoamCraft API is running. Build frontend with 'cd frontend && npm run build' to serve the web UI."
+                    "message": "AI Travel Planner API is running. Build frontend with 'cd frontend && npm run build' to serve the web UI."
                 }
             ),
             200,

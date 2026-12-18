@@ -1,4 +1,4 @@
-# VoyageAI — Full-Stack AI Travel Planner
+# AI Travel Planner — Full-Stack Travel Planning Web App
 
 A full-stack travel planning web application with a separate **React + Vite** frontend (`frontend/`) and a **Python Flask** backend (`server.py`, `backend/`).
 

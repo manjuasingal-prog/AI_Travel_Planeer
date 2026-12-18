@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: roamcraft-travel-planner
+    name: ai-travel-planner
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile

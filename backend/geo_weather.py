@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 import requests
 
-HEADERS = {"User-Agent": "RoamCraft-TravelPlanner/2.0 (https://localhost)"}
+HEADERS = {"User-Agent": "AITravelPlanner/2.0 (https://localhost)"}
 
 SKIP_KEYWORDS = (
     "constituency",

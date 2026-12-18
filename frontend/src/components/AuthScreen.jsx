@@ -66,7 +66,7 @@ export default function AuthScreen({ onAuthSuccess }) {
             width: 'fit-content',
           }}
         >
-          RoamCraft Travel Studio
+          AI Travel Planner
         </span>
         <h1 className="auth-title">Thoughtful itineraries built around real places.</h1>
         <p style={{ color: 'rgba(255,255,255,0.9)', fontSize: '1rem', lineHeight: 1.6, maxWidth: 520, margin: 0 }}>
