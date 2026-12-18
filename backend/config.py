@@ -24,7 +24,7 @@ class Config:
     GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     LLM_BASE_URL = os.getenv("LLM_BASE_URL", "").strip()
     LLM_API_KEY = os.getenv("LLM_API_KEY", "").strip()
