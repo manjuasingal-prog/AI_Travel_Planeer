@@ -1,0 +1,346 @@
+/* =========================================================
+   ✨ PREMIUM AI TRAVEL PLANNER LOGIN
+   ========================================================= */
+
+.stApp {
+    background:
+        radial-gradient(
+            circle at 15% 20%,
+            rgba(111, 76, 255, 0.18),
+            transparent 30%
+        ),
+        radial-gradient(
+            circle at 85% 15%,
+            rgba(0, 180, 255, 0.12),
+            transparent 28%
+        ),
+        radial-gradient(
+            circle at 80% 85%,
+            rgba(124, 58, 237, 0.15),
+            transparent 30%
+        ),
+        #070a14 !important;
+}
+
+/* Remove unnecessary top spacing */
+.block-container {
+    padding-top: 20px !important;
+}
+
+/* =========================================================
+   LOGIN HEADER
+   ========================================================= */
+
+.login-logo {
+    font-size: 72px !important;
+    text-align: center;
+    margin-top: 15px !important;
+    margin-bottom: 8px !important;
+
+    filter:
+        drop-shadow(0 0 15px rgba(92, 150, 255, .45))
+        drop-shadow(0 0 35px rgba(118, 87, 255, .25));
+
+    animation: travelFloat 4s ease-in-out infinite;
+}
+
+.login-title {
+    font-size: 46px !important;
+    font-weight: 900 !important;
+    text-align: center;
+
+    background: linear-gradient(
+        90deg,
+        #ffffff,
+        #d8ccff,
+        #9f8cff
+    );
+
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+
+    letter-spacing: -1.5px;
+
+    text-shadow:
+        0 0 30px rgba(118,87,255,.15);
+}
+
+.login-subtitle {
+    text-align: center;
+
+    color: #929bb4 !important;
+
+    font-size: 15px !important;
+
+    margin-top: 8px !important;
+    margin-bottom: 32px !important;
+}
+
+/* =========================================================
+   FEATURE CARDS
+   ========================================================= */
+
+.feature-card {
+    position: relative;
+
+    background:
+        linear-gradient(
+            145deg,
+            rgba(25, 30, 52, .92),
+            rgba(13, 17, 31, .88)
+        ) !important;
+
+    border: 1px solid rgba(137, 120, 255, .16) !important;
+
+    border-radius: 20px !important;
+
+    padding: 21px !important;
+
+    margin-bottom: 15px !important;
+
+    box-shadow:
+        0 15px 40px rgba(0,0,0,.30),
+        inset 0 1px 0 rgba(255,255,255,.04);
+
+    transition:
+        transform .25s ease,
+        border .25s ease,
+        box-shadow .25s ease;
+
+    overflow: hidden;
+}
+
+.feature-card::before {
+    content: "";
+
+    position: absolute;
+
+    width: 90px;
+    height: 90px;
+
+    right: -35px;
+    top: -35px;
+
+    border-radius: 50%;
+
+    background: rgba(118,87,255,.12);
+
+    filter: blur(10px);
+}
+
+.feature-card:hover {
+    transform: translateY(-5px);
+
+    border-color:
+        rgba(145,125,255,.42) !important;
+
+    box-shadow:
+        0 20px 45px rgba(0,0,0,.40),
+        0 0 25px rgba(118,87,255,.08);
+}
+
+.feature-title {
+    color: #ffffff !important;
+
+    font-size: 17px !important;
+
+    font-weight: 850 !important;
+
+    margin-bottom: 7px;
+}
+
+.feature-text {
+    color: #929bb4 !important;
+
+    font-size: 13px !important;
+
+    line-height: 1.5;
+}
+
+/* =========================================================
+   LOGIN AREA
+   ========================================================= */
+
+div[data-testid="stTabs"] {
+    background:
+        linear-gradient(
+            145deg,
+            rgba(19,24,42,.90),
+            rgba(11,14,27,.94)
+        );
+
+    border: 1px solid rgba(137,120,255,.15);
+
+    border-radius: 22px;
+
+    padding: 10px 22px 24px;
+
+    box-shadow:
+        0 25px 70px rgba(0,0,0,.35),
+        inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+/* Tabs */
+
+button[data-baseweb="tab"] {
+    color: #929bb4 !important;
+
+    font-weight: 700 !important;
+}
+
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: #ffffff !important;
+}
+
+/* Login heading */
+
+div[data-testid="stTabs"] h2,
+div[data-testid="stTabs"] h3 {
+    color: #ffffff !important;
+
+    font-weight: 850 !important;
+}
+
+/* =========================================================
+   INPUTS
+   ========================================================= */
+
+.stTextInput input {
+    background:
+        rgba(255,255,255,.035) !important;
+
+    border:
+        1px solid rgba(139,147,175,.22) !important;
+
+    color: #ffffff !important;
+
+    border-radius: 12px !important;
+
+    min-height: 48px !important;
+
+    transition: .2s ease;
+}
+
+.stTextInput input:focus {
+    border-color:
+        #7657ff !important;
+
+    box-shadow:
+        0 0 0 3px rgba(118,87,255,.12),
+        0 0 25px rgba(118,87,255,.08) !important;
+}
+
+.stTextInput input::placeholder {
+    color: #555e76 !important;
+}
+
+/* Labels */
+
+.stTextInput label {
+    color: #c5cad8 !important;
+
+    font-weight: 650 !important;
+}
+
+/* =========================================================
+   LOGIN BUTTON
+   ========================================================= */
+
+.stButton > button {
+    background:
+        linear-gradient(
+            135deg,
+            #7657ff,
+            #6842f0,
+            #5835d5
+        ) !important;
+
+    color: #ffffff !important;
+
+    border: none !important;
+
+    border-radius: 13px !important;
+
+    min-height: 50px !important;
+
+    font-size: 15px !important;
+
+    font-weight: 850 !important;
+
+    letter-spacing: .02em;
+
+    box-shadow:
+        0 10px 30px rgba(101,68,235,.30);
+
+    transition: all .25s ease;
+}
+
+.stButton > button:hover {
+    transform: translateY(-3px) !important;
+
+    box-shadow:
+        0 15px 40px rgba(101,68,235,.45) !important;
+}
+
+/* =========================================================
+   FLOATING ANIMATION
+   ========================================================= */
+
+@keyframes travelFloat {
+
+    0%, 100% {
+        transform: translateY(0px) rotate(0deg);
+    }
+
+    50% {
+        transform: translateY(-10px) rotate(2deg);
+    }
+
+}
+
+/* =========================================================
+   LOGIN BACKGROUND GLOW
+   ========================================================= */
+
+.login-logo::after {
+    content: "";
+
+    position: absolute;
+
+    left: 50%;
+    transform: translateX(-50%);
+
+    width: 180px;
+    height: 70px;
+
+    background:
+        radial-gradient(
+            ellipse,
+            rgba(118,87,255,.22),
+            transparent 70%
+        );
+
+    filter: blur(18px);
+
+    z-index: -1;
+}
+
+/* =========================================================
+   MOBILE
+   ========================================================= */
+
+@media(max-width: 800px) {
+
+    .login-title {
+        font-size: 34px !important;
+    }
+
+    .login-logo {
+        font-size: 58px !important;
+    }
+
+    div[data-testid="stTabs"] {
+        padding: 8px 14px 20px;
+    }
+
+}
