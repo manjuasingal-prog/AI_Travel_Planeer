@@ -102,13 +102,96 @@ def _is_junk_place(title: str, summary: str = "") -> bool:
     return False
 
 
-@lru_cache(maxsize=256)
+_GEO_CACHE = {}
+
+_PLACE_TYPE_RANK = {
+    "country": 1,
+    "state": 2,
+    "province": 2,
+    "region": 2,
+    "city": 3,
+    "town": 4,
+    "island": 5,
+    "municipality": 6,
+    "administrative": 7,
+    "village": 9,
+    "hamlet": 10,
+}
+
+
+def _dedup_display(parts):
+    dedup = []
+    for p in parts:
+        p_clean = str(p or "").strip()
+        if p_clean and (not dedup or dedup[-1].lower() != p_clean.lower()):
+            dedup.append(p_clean)
+    return ", ".join(dedup)
+
+
 def find_location(place: str):
-    """Geocode any city, region, or landmark worldwide using Nominatim then Open-Meteo."""
+    """Geocode any city, state, or landmark worldwide using Photon, Nominatim, and Open-Meteo."""
     place = str(place or "").strip()
     if not place:
         return None
+    cache_key = place.lower()
+    if cache_key in _GEO_CACHE:
+        return _GEO_CACHE[cache_key]
 
+    # Normalize common country abbreviations for Photon/OSM search
+    search_q = place
+    for abbr, full in ((", UAE", ", United Arab Emirates"), (", UK", ", United Kingdom"), (", USA", ", United States")):
+        if search_q.upper().endswith(abbr):
+            search_q = search_q[:-len(abbr)] + full
+
+    # 1. Photon (Komoot OSM geocoder — reliable on cloud hosts without Nominatim IP blocks)
+    try:
+        res = requests.get(
+            "https://photon.komoot.io/api/",
+            params={"q": search_q, "limit": 8, "lang": "en"},
+            headers=HEADERS,
+            timeout=10,
+        )
+        res.raise_for_status()
+        features = [
+            f for f in res.json().get("features", [])
+            if (f.get("properties") or {}).get("osm_key") in ("place", "boundary")
+        ]
+        if features:
+            query_city = place.split(",")[0].strip().lower()
+
+            def _photon_score(feat):
+                props = feat.get("properties", {})
+                val = str(props.get("osm_value", "")).lower()
+                ptype = str(props.get("type", "")).lower()
+                osm_key = str(props.get("osm_key", "")).lower()
+                name_l = str(props.get("name", "")).lower()
+                rank = min(_PLACE_TYPE_RANK.get(val, 8), _PLACE_TYPE_RANK.get(ptype, 8))
+                not_place_penalty = 0 if osm_key in ("place", "boundary") else 5
+                airport_penalty = 8 if ("airport" in name_l or "station" in name_l) and "airport" not in query_city else 0
+                name_match = 0 if name_l == query_city else 1
+                return (not_place_penalty + airport_penalty, rank, name_match)
+
+            chosen = min(features, key=_photon_score)
+            props = chosen.get("properties", {})
+            coords = (chosen.get("geometry") or {}).get("coordinates", [])
+            if len(coords) >= 2:
+                name = props.get("name") or props.get("city") or props.get("state") or place
+                state = props.get("state", "")
+                country = props.get("country", "")
+                loc = {
+                    "name": name,
+                    "state": state,
+                    "country": country,
+                    "latitude": float(coords[1]),
+                    "longitude": float(coords[0]),
+                    "display_name": _dedup_display([name, state, country]) or place,
+                }
+                _GEO_CACHE[cache_key] = loc
+                return loc
+    except Exception:
+        pass
+
+    # 2. OpenStreetMap Nominatim
     try:
         res = requests.get(
             "https://nominatim.openstreetmap.org/search",
@@ -125,29 +208,13 @@ def find_location(place: str):
         res.raise_for_status()
         results = res.json()
         if results:
-            preferred = {
-                "city",
-                "town",
-                "village",
-                "municipality",
-                "state",
-                "region",
-                "island",
-                "administrative",
-            }
-            chosen = None
-            for item in results:
-                addr = item.get("address", {})
-                if (
-                    item.get("type", "").lower() in preferred
-                    or addr.get("city")
-                    or addr.get("town")
-                    or addr.get("state")
-                ):
-                    chosen = item
-                    break
-            if not chosen:
-                chosen = results[0]
+            def _nom_score(item):
+                t = str(item.get("type") or item.get("addresstype") or "").lower()
+                rank = _PLACE_TYPE_RANK.get(t, 8)
+                imp = -float(item.get("importance") or 0)
+                return (rank, imp)
+
+            chosen = min(results, key=_nom_score)
             addr = chosen.get("address", {})
             name = (
                 chosen.get("name")
@@ -158,53 +225,60 @@ def find_location(place: str):
             )
             state = addr.get("state", "")
             country = addr.get("country", "")
-            parts = [p for p in [name, state, country] if p]
-            dedup = []
-            for p in parts:
-                if not dedup or dedup[-1].lower() != p.lower():
-                    dedup.append(p)
-            return {
+            loc = {
                 "name": name,
                 "state": state,
                 "country": country,
                 "latitude": float(chosen["lat"]),
                 "longitude": float(chosen["lon"]),
-                "display_name": ", ".join(dedup) or chosen.get("display_name", place),
+                "display_name": _dedup_display([name, state, country]) or chosen.get("display_name", place),
             }
+            _GEO_CACHE[cache_key] = loc
+            return loc
     except Exception:
         pass
 
+    # 3. Open-Meteo fallback (ranked by administrative/capital status & population, never raw hamlet order)
     try:
+        parts_q = [p.strip() for p in place.split(",") if p.strip()]
+        city_q = parts_q[0] if parts_q else place
+        country_hint = parts_q[-1].lower() if len(parts_q) > 1 else ""
+
         res = requests.get(
             "https://geocoding-api.open-meteo.com/v1/search",
-            params={"name": place, "count": 10, "language": "en", "format": "json"},
+            params={"name": city_q, "count": 15, "language": "en", "format": "json"},
+            headers=HEADERS,
             timeout=10,
         )
         res.raise_for_status()
         results = res.json().get("results", [])
         if results:
-            preferred = [
-                r
-                for r in results
-                if r.get("feature_code", "").startswith(("PPL", "ADM"))
-            ]
-            item = preferred[0] if preferred else results[0]
-            name = item.get("name", place)
-            state = item.get("admin1", "")
-            country = item.get("country", "")
-            parts = [p for p in [name, state, country] if p]
-            dedup = []
-            for p in parts:
-                if not dedup or dedup[-1].lower() != p.lower():
-                    dedup.append(p)
-            return {
+            if country_hint:
+                filtered = [r for r in results if country_hint in str(r.get("country", "")).lower()]
+                if filtered:
+                    results = filtered
+
+            fc_rank = {"ADM1": 1, "PPLC": 2, "PPLA": 3, "PPLA2": 4, "ISL": 4, "ADM2": 5, "PPL": 8}
+            chosen = min(
+                results,
+                key=lambda r: (
+                    fc_rank.get(r.get("feature_code", ""), 7),
+                    -(int(r.get("population") or 0)),
+                ),
+            )
+            name = chosen.get("name", place)
+            state = chosen.get("admin1", "")
+            country = chosen.get("country", "")
+            loc = {
                 "name": name,
                 "state": state,
                 "country": country,
-                "latitude": float(item["latitude"]),
-                "longitude": float(item["longitude"]),
-                "display_name": ", ".join(dedup) or place,
+                "latitude": float(chosen["latitude"]),
+                "longitude": float(chosen["longitude"]),
+                "display_name": _dedup_display([name, state, country]) or place,
             }
+            _GEO_CACHE[cache_key] = loc
+            return loc
     except Exception:
         pass
 
@@ -395,12 +469,13 @@ def get_weather_forecast(lat: float, lon: float):
                 "forecast_days": 7,
                 "timezone": "auto",
             },
-            timeout=10,
+            headers=HEADERS,
+            timeout=12,
         )
         res.raise_for_status()
         data = res.json()
         cur = data.get("current", {})
-        cur_wmo = describe_wmo(int(cur.get("weather_code", 1)))
+        cur_wmo = describe_wmo(int(cur.get("weather_code") if cur.get("weather_code") is not None else 1))
         current = {
             "temperature": cur.get("temperature_2m"),
             "feels_like": cur.get("apparent_temperature"),
