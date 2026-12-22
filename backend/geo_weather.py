@@ -1,10 +1,13 @@
 import math
+import time
 from functools import lru_cache
 from urllib.parse import quote
 
 import requests
 
-HEADERS = {"User-Agent": "AITravelPlanner/2.0 (https://localhost)"}
+HEADERS = {
+    "User-Agent": "AITravelPlanner/2.0 (https://github.com/manjuasingal-prog/AI_Travel_Planeer)"
+}
 
 SKIP_KEYWORDS = (
     "constituency",
@@ -456,55 +459,206 @@ def fetch_place_info(place_name: str):
         return None
 
 
-def get_weather_forecast(lat: float, lon: float):
-    """Fetch live weather and 7-day daily forecast from Open-Meteo."""
-    try:
-        res = requests.get(
-            "https://api.open-meteo.com/v1/forecast",
-            params={
-                "latitude": lat,
-                "longitude": lon,
-                "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
-                "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-                "forecast_days": 7,
-                "timezone": "auto",
-            },
-            headers=HEADERS,
-            timeout=12,
+_WEATHER_CACHE = {}
+
+
+def _describe_metno_symbol(symbol: str):
+    s = (symbol or "").lower()
+    if "thunder" in s:
+        return "Thunderstorm", "cloud-lightning"
+    if "snow" in s or "sleet" in s:
+        return "Snow", "snowflake"
+    if "rain" in s or "drizzle" in s:
+        return "Rain", "cloud-rain"
+    if "fog" in s:
+        return "Foggy", "cloud-fog"
+    if "clearsky" in s or "fair" in s:
+        return "Clear Sky", "sun"
+    if "partlycloudy" in s:
+        return "Partly Cloudy", "cloud-sun"
+    if "cloudy" in s:
+        return "Cloudy", "cloud"
+    return "Partly Cloudy", "cloud-sun"
+
+
+def _weather_from_open_meteo(lat: float, lon: float):
+    res = requests.get(
+        "https://api.open-meteo.com/v1/forecast",
+        params={
+            "latitude": lat,
+            "longitude": lon,
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "forecast_days": 7,
+            "timezone": "auto",
+        },
+        headers=HEADERS,
+        timeout=10,
+    )
+    res.raise_for_status()
+    data = res.json()
+    cur = data.get("current", {})
+    if cur.get("temperature_2m") is None:
+        raise ValueError("Missing temperature")
+    cur_wmo = describe_wmo(int(cur.get("weather_code") if cur.get("weather_code") is not None else 1))
+    current = {
+        "temperature": cur.get("temperature_2m"),
+        "feels_like": cur.get("apparent_temperature") or cur.get("temperature_2m"),
+        "humidity": cur.get("relative_humidity_2m"),
+        "wind_speed": cur.get("wind_speed_10m"),
+        "condition": cur_wmo["label"],
+        "icon": cur_wmo["icon"],
+    }
+
+    daily_raw = data.get("daily", {})
+    dates = daily_raw.get("time", [])
+    codes = daily_raw.get("weather_code", [])
+    max_t = daily_raw.get("temperature_2m_max", [])
+    min_t = daily_raw.get("temperature_2m_min", [])
+    rain = daily_raw.get("precipitation_probability_max", [])
+
+    forecast = []
+    for idx, d_str in enumerate(dates):
+        wmo = describe_wmo(int(codes[idx])) if idx < len(codes) else {"label": "Clear", "icon": "sun"}
+        forecast.append(
+            {
+                "date": d_str,
+                "temp_max": max_t[idx] if idx < len(max_t) else None,
+                "temp_min": min_t[idx] if idx < len(min_t) else None,
+                "rain_prob": rain[idx] if idx < len(rain) else 0,
+                "condition": wmo["label"],
+                "icon": wmo["icon"],
+            }
         )
-        res.raise_for_status()
-        data = res.json()
-        cur = data.get("current", {})
-        cur_wmo = describe_wmo(int(cur.get("weather_code") if cur.get("weather_code") is not None else 1))
-        current = {
-            "temperature": cur.get("temperature_2m"),
-            "feels_like": cur.get("apparent_temperature"),
-            "humidity": cur.get("relative_humidity_2m"),
-            "wind_speed": cur.get("wind_speed_10m"),
-            "condition": cur_wmo["label"],
-            "icon": cur_wmo["icon"],
-        }
+    return {"current": current, "forecast": forecast}
 
-        daily_raw = data.get("daily", {})
-        dates = daily_raw.get("time", [])
-        codes = daily_raw.get("weather_code", [])
-        max_t = daily_raw.get("temperature_2m_max", [])
-        min_t = daily_raw.get("temperature_2m_min", [])
-        rain = daily_raw.get("precipitation_probability_max", [])
 
-        forecast = []
-        for idx, d_str in enumerate(dates):
-            wmo = describe_wmo(int(codes[idx])) if idx < len(codes) else {"label": "Clear", "icon": "sun"}
-            forecast.append(
-                {
-                    "date": d_str,
-                    "temp_max": max_t[idx] if idx < len(max_t) else None,
-                    "temp_min": min_t[idx] if idx < len(min_t) else None,
-                    "rain_prob": rain[idx] if idx < len(rain) else 0,
-                    "condition": wmo["label"],
-                    "icon": wmo["icon"],
-                }
-            )
-        return {"current": current, "forecast": forecast}
-    except Exception:
-        return None
+def _weather_from_metno(lat: float, lon: float):
+    res = requests.get(
+        "https://api.met.no/weatherapi/locationforecast/2.0/compact",
+        params={"lat": round(lat, 3), "lon": round(lon, 3)},
+        headers=HEADERS,
+        timeout=10,
+    )
+    res.raise_for_status()
+    ts = res.json().get("properties", {}).get("timeseries", [])
+    if not ts:
+        raise ValueError("Empty MET Norway timeseries")
+
+    first = ts[0]["data"]
+    det = first["instant"]["details"]
+    sym = (
+        (first.get("next_1_hours") or {}).get("summary", {}).get("symbol_code")
+        or (first.get("next_6_hours") or {}).get("summary", {}).get("symbol_code")
+        or "partlycloudy_day"
+    )
+    cond, icon = _describe_metno_symbol(sym)
+    temp = round(float(det.get("air_temperature", 25)), 1)
+    wind_kmh = round(float(det.get("wind_speed", 0)) * 3.6, 1)
+    current = {
+        "temperature": temp,
+        "feels_like": temp,
+        "humidity": round(float(det.get("relative_humidity", 50))),
+        "wind_speed": wind_kmh,
+        "condition": cond,
+        "icon": icon,
+    }
+
+    by_day = {}
+    for entry in ts:
+        day_str = entry.get("time", "")[:10]
+        if not day_str:
+            continue
+        edet = entry["data"]["instant"]["details"]
+        t = edet.get("air_temperature")
+        esym = (
+            (entry["data"].get("next_6_hours") or {}).get("summary", {}).get("symbol_code")
+            or (entry["data"].get("next_1_hours") or {}).get("summary", {}).get("symbol_code")
+            or ""
+        )
+        precip = (
+            (entry["data"].get("next_6_hours") or {}).get("details", {}).get("precipitation_amount")
+            or (entry["data"].get("next_1_hours") or {}).get("details", {}).get("precipitation_amount")
+            or 0.0
+        )
+        bucket = by_day.setdefault(day_str, {"temps": [], "precip": 0.0, "syms": []})
+        if t is not None:
+            bucket["temps"].append(float(t))
+        bucket["precip"] += float(precip or 0.0)
+        if esym:
+            bucket["syms"].append(esym)
+
+    forecast = []
+    for day_str in sorted(by_day.keys())[:7]:
+        b = by_day[day_str]
+        if not b["temps"]:
+            continue
+        d_cond, d_icon = _describe_metno_symbol(b["syms"][len(b["syms"]) // 2] if b["syms"] else "")
+        rain_prob = min(95, round(b["precip"] * 18)) if b["precip"] > 0.1 else 5
+        forecast.append(
+            {
+                "date": day_str,
+                "temp_max": round(max(b["temps"]), 1),
+                "temp_min": round(min(b["temps"]), 1),
+                "rain_prob": rain_prob,
+                "condition": d_cond,
+                "icon": d_icon,
+            }
+        )
+    return {"current": current, "forecast": forecast}
+
+
+def _weather_from_wttr(lat: float, lon: float):
+    res = requests.get(
+        f"https://wttr.in/{round(lat, 3)},{round(lon, 3)}?format=j1",
+        headers=HEADERS,
+        timeout=10,
+    )
+    res.raise_for_status()
+    data = res.json()
+    cur = (data.get("current_condition") or [{}])[0]
+    if not cur:
+        raise ValueError("Empty wttr.in current condition")
+    desc = ((cur.get("weatherDesc") or [{}])[0].get("value") or "Partly Cloudy").strip()
+    current = {
+        "temperature": float(cur.get("temp_C", 25)),
+        "feels_like": float(cur.get("FeelsLikeC", cur.get("temp_C", 25))),
+        "humidity": int(cur.get("humidity", 50)),
+        "wind_speed": float(cur.get("windspeedKmph", 5)),
+        "condition": desc,
+        "icon": "sun" if "sun" in desc.lower() or "clear" in desc.lower() else "cloud-sun",
+    }
+    forecast = []
+    for day in (data.get("weather") or [])[:7]:
+        hourly = day.get("hourly") or []
+        max_rain = max((int(h.get("chanceofrain", 0) or 0) for h in hourly), default=0)
+        mid_desc = ((hourly[len(hourly) // 2].get("weatherDesc") or [{}])[0].get("value") if hourly else desc) or desc
+        forecast.append(
+            {
+                "date": day.get("date", ""),
+                "temp_max": float(day.get("maxtempC", current["temperature"])),
+                "temp_min": float(day.get("mintempC", current["temperature"] - 6)),
+                "rain_prob": max_rain,
+                "condition": mid_desc.strip(),
+                "icon": current["icon"],
+            }
+        )
+    return {"current": current, "forecast": forecast}
+
+
+def get_weather_forecast(lat: float, lon: float):
+    """Fetch live weather and multi-day forecast using Open-Meteo, MET Norway, and wttr.in fallbacks."""
+    cache_key = (round(float(lat), 2), round(float(lon), 2))
+    cached = _WEATHER_CACHE.get(cache_key)
+    if cached and (time.time() - cached[0]) < 1800:
+        return cached[1]
+
+    for provider_fn in (_weather_from_open_meteo, _weather_from_metno, _weather_from_wttr):
+        try:
+            result = provider_fn(float(lat), float(lon))
+            if result and result.get("current"):
+                _WEATHER_CACHE[cache_key] = (time.time(), result)
+                return result
+        except Exception:
+            continue
+    return None
